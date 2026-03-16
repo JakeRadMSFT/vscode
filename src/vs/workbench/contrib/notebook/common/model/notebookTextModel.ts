@@ -677,9 +677,12 @@ export class NotebookTextModel extends Disposable implements INotebookTextModel 
 			let cellIndex: number = -1;
 			if (hasKey(edit, { index: true })) {
 				cellIndex = edit.index;
+				if (edit.editType !== CellEditType.Replace && edit.editType !== CellEditType.Move) {
+					this._assertIndex(cellIndex, `editType: ${edit.editType}, key: index`);
+				}
 			} else if (hasKey(edit, { handle: true })) {
 				cellIndex = this._getCellIndexByHandle(edit.handle);
-				this._assertIndex(cellIndex);
+				this._assertIndex(cellIndex, `editType: ${edit.editType}, key: handle`);
 			} else if (hasKey(edit, { outputId: true })) {
 				cellIndex = this._getCellIndexWithOutputIdHandle(edit.outputId);
 				if (this._indexIsInvalid(cellIndex)) {
@@ -710,11 +713,11 @@ export class NotebookTextModel extends Disposable implements INotebookTextModel 
 		const edits = this._mergeCellEdits(editsWithDetails)
 			.sort((a, b) => {
 				if (a.end === undefined) {
-					return -1;
+					return b.end === undefined ? b.originalIndex - a.originalIndex : -1;
 				}
 
 				if (b.end === undefined) {
-					return -1;
+					return 1;
 				}
 
 				return b.end - a.end || b.originalIndex - a.originalIndex;
@@ -757,7 +760,7 @@ export class NotebookTextModel extends Disposable implements INotebookTextModel 
 					this._replaceCells(edit.index, edit.count, edit.cells, synchronous, computeUndoRedo, beginSelectionState, undoRedoGroup);
 					break;
 				case CellEditType.Output: {
-					this._assertIndex(cellIndex);
+					this._assertIndex(cellIndex, `editType: ${edit.editType}`);
 					const cell = this._cells[cellIndex];
 					if (edit.append) {
 						this._spliceNotebookCellOutputs(cell, { start: cell.outputs.length, deleteCount: 0, newOutputs: edit.outputs.map(op => new NotebookCellOutputTextModel(op)) }, true, computeUndoRedo);
@@ -768,7 +771,7 @@ export class NotebookTextModel extends Disposable implements INotebookTextModel 
 				}
 				case CellEditType.OutputItems:
 					{
-						this._assertIndex(cellIndex);
+						this._assertIndex(cellIndex, `editType: ${edit.editType}`);
 						const cell = this._cells[cellIndex];
 						if (edit.append) {
 							this._appendNotebookCellOutputItems(cell, edit.outputId, edit.items);
@@ -779,19 +782,19 @@ export class NotebookTextModel extends Disposable implements INotebookTextModel 
 					break;
 
 				case CellEditType.Metadata:
-					this._assertIndex(edit.index);
+					this._assertIndex(edit.index, `editType: ${edit.editType}`);
 					this._changeCellMetadata(this._cells[edit.index], edit.metadata, computeUndoRedo, beginSelectionState, undoRedoGroup);
 					break;
 				case CellEditType.PartialMetadata:
-					this._assertIndex(cellIndex);
+					this._assertIndex(cellIndex, `editType: ${edit.editType}`);
 					this._changeCellMetadataPartial(this._cells[cellIndex], edit.metadata, computeUndoRedo, beginSelectionState, undoRedoGroup);
 					break;
 				case CellEditType.PartialInternalMetadata:
-					this._assertIndex(cellIndex);
+					this._assertIndex(cellIndex, `editType: ${edit.editType}`);
 					this._changeCellInternalMetadataPartial(this._cells[cellIndex], edit.internalMetadata);
 					break;
 				case CellEditType.CellLanguage:
-					this._assertIndex(edit.index);
+					this._assertIndex(edit.index, `editType: ${edit.editType}`);
 					this._changeCellLanguage(this._cells[edit.index], edit.language, computeUndoRedo, beginSelectionState, undoRedoGroup);
 					break;
 				case CellEditType.DocumentMetadata:
@@ -1298,9 +1301,9 @@ export class NotebookTextModel extends Disposable implements INotebookTextModel 
 		return true;
 	}
 
-	private _assertIndex(index: number) {
+	private _assertIndex(index: number, context?: string) {
 		if (this._indexIsInvalid(index)) {
-			throw new Error(`model index out of range ${index}`);
+			throw new Error(`model index out of range ${index} (cellCount: ${this._cells.length}${context ? `, ${context}` : ''})`);
 		}
 	}
 
